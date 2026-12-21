@@ -21,7 +21,7 @@ In a browser app with a bundler, add this element to the page:
 <p class="text-slicer">Hello world</p>
 ```
 
-Run this TypeScript after the element exists, for example from your app's module entry:
+Once the element is in the DOM, run this TypeScript code, for example in your app's entry module:
 
 ```ts
 import { TextSlicer } from 'text-slicer';
@@ -35,7 +35,7 @@ const textSlicer = new TextSlicer({
 textSlicer.init();
 ```
 
-This creates `.ts-word` wrappers containing `.ts-char` spans. The `cssVariables` option adds indexes for CSS effects; see [Styling](#styling) for an animation example. TextSlicer does not include a stylesheet.
+This creates `.ts-word` wrappers containing `.ts-char` spans. The `cssVariables` option adds indexes for CSS effects, such as the animation in [Styling](#styling). TextSlicer does not include a stylesheet.
 
 Before removing or replacing the element, call `textSlicer.destroy()` to restore its plain text and clean up.
 
@@ -55,23 +55,23 @@ Constructor: `new TextSlicer(options?, callbacks?)`.
 
 | Option | Type | Default | Description |
 |:--|:--|:--:|:--|
-| `container` | `HTMLElement \| string` | `undefined` | Target element or selector. One instance manages one element, resolved when it is constructed. Without a matching element, rendering methods do nothing. |
+| `container` | `HTMLElement \| string` | `undefined` | Target element or selector. Each instance resolves and manages a single element at construction time. If no element is found, rendering methods do nothing. |
 | `splitMode` | `'words' \| 'chars' \| 'both'` | `'both'` | Split into words, graphemes, or both. |
 | `cssVariables` | `boolean` | `false` | Sets `--word-index` / `--char-index` on generated spans and `--word-total` / `--char-total` on the container. |
 | `dataAttributes` | `boolean` | `false` | Adds `data-word` and `data-char` attributes. |
 | `keepWhitespaceNodes` | `boolean` | `true` | When `false`, whitespace stays visible as text nodes instead of `.ts-whitespace` spans in character-based modes. |
 | `containerHeightVar` | `boolean` | `false` | Sets `--container-height` from `ResizeObserver` measurements when available. |
-| `locale` | `string \| string[]` | `undefined` | Locale passed to `Intl.Segmenter`; omitted means the runtime default locale. |
+| `locale` | `string \| string[]` | `undefined` | Locale passed to `Intl.Segmenter`. If omitted, the runtime's default locale is used. |
 
 ### Callbacks
 
 | Callback | Arguments | Description |
 |:--|:--|:--|
-| `onAfterRender` | `TextSlicerMetrics` | Runs after render with `wordTotal`, `charTotal`, and `renderedAt`. |
+| `onAfterRender` | `TextSlicerMetrics` | Called after rendering with `wordTotal`, `charTotal`, and `renderedAt`. |
 
-`charTotal` counts non-whitespace grapheme clusters, not UTF-16 code units. In `chars` and `both` modes it matches rendered `.ts-char` spans. In `words` mode, metrics still describe the original plain text even though character spans are not rendered.
+`charTotal` counts non-whitespace grapheme clusters (code points when using the fallback), not UTF-16 code units. In `chars` and `both` modes it matches rendered `.ts-char` spans. In `words` mode, metrics are still calculated from the original plain text, even though no character spans are created.
 
-Pass callbacks as the constructor's second argument. To add render metrics and data attributes, replace the initialization from Quick start with:
+Pass callbacks as the constructor's second argument. To log render metrics and add data attributes, replace the Quick start initialization with:
 
 ```ts
 const textSlicer = new TextSlicer(
@@ -86,17 +86,19 @@ textSlicer.init();
 
 | Method | Description |
 |:--|:--|
-| `init()` | Render the current text and mark the instance mounted. |
-| `reinit(newText?, options?)` | Render again, optionally with new plain text and updated options. The container cannot be changed. |
+| `init()` | Render the current text and mark the instance as mounted. |
+| `reinit(newText?, options?)` | Re-render, optionally replacing the plain text or updating options. The container cannot be changed. |
 | `clear()` | Remove rendered children and restore library-owned accessibility attributes. Use `destroy()` for full cleanup. |
 | `split()` | Render the current text again. |
 | `destroy()` | Disconnect observers, restore library-owned styles and attributes, remove generated spans, and put the original plain text back. |
-| `updateOptions(options)` | Update options and re-render if mounted. The container cannot be changed; `undefined` option values keep the current setting. |
-| `lockHeight()` | Lock the container height to its measured value. |
+| `updateOptions(options)` | Update options and re-render if the instance is mounted. The container cannot be changed; `undefined` option values keep the current setting. |
+| `lockHeight()` | Lock the container height to its measured value if it is greater than zero. |
 | `unlockHeight()` | Restore the previous inline `height`. |
 | `metrics` | Read metrics computed from the stored plain text. `renderedAt` is the timestamp when the metrics are read. |
 
 ## Splitting behavior
+
+With `Intl.Segmenter` available:
 
 - `words`: word-like segments become `.ts-word`; punctuation stays visible but is not counted as a word.
 - `chars`: non-whitespace grapheme clusters become `.ts-char`.
@@ -106,15 +108,15 @@ Word-like segments come from `Intl.Segmenter` with `granularity: 'word'`. Whites
 
 ## Accessibility
 
-Generated visual spans are marked `aria-hidden="true"`.
+Generated spans are marked `aria-hidden="true"`.
 
-If the container has no `aria-label` or `aria-labelledby`, TextSlicer adds a managed `aria-label` with the original plain text and restores it on cleanup.
+If the container has neither `aria-label` nor `aria-labelledby`, TextSlicer adds a managed `aria-label` containing the original plain text and restores the attribute's previous state on cleanup.
 
-If you provide your own `aria-label` or `aria-labelledby`, TextSlicer leaves it alone. Keep your custom accessible label in sync when calling `reinit()` with new text.
+TextSlicer leaves an existing `aria-label` or `aria-labelledby` alone. Keep your custom accessible label in sync when calling `reinit()` with new text.
 
 ## Multiple elements
 
-For a page with several matching elements, replace the single-instance setup from Quick start with this code. It uses the same import and runs after the elements exist:
+To split text in several matching elements, replace the single-instance setup from Quick start with the code below. Use the same import and run the code after the elements are in the DOM:
 
 ```ts
 const textSlicers = Array.from(
@@ -131,15 +133,15 @@ function destroyTextSlicers() {
 }
 ```
 
-Call `destroyTextSlicers()` before replacing the section or cleaning up a page during navigation.
+Call `destroyTextSlicers()` before replacing the section or cleaning up the page during navigation.
 
 ## Framework integration
 
-Call `init()` only after the element exists in the browser. Call `destroy()` before unmounting or replacing the element.
+Call `init()` only after the element is in the browser DOM. Call `destroy()` before unmounting or replacing the element.
 
 ### React and Next.js
 
-Use a client component in Next.js. A complete component:
+In Next.js, use a client component:
 
 ```tsx
 'use client';
@@ -223,7 +225,7 @@ When `cssVariables: true`, `--word-total` and `--char-total` are set on the cont
 
 `--container-height` is based on `ResizeObserver` measurements when `containerHeightVar: true` and the platform API is available.
 
-For the Quick start setup (`cssVariables: true` and `splitMode: 'both'`), add this CSS for a staggered character reveal:
+With the Quick start options (`cssVariables: true` and `splitMode: 'both'`), add this CSS to stagger the character reveal:
 
 ```css
 .ts-char {
@@ -245,14 +247,14 @@ For the Quick start setup (`cssVariables: true` and `splitMode: 'both'`), add th
 ## Limitations and browser support
 
 - Plain text only: nested markup is not preserved. `destroy()` restores `textContent`, not the original child nodes. After `reinit(newText)`, cleanup restores that new text.
-- Best for short headings, labels, and animation copy. Long text can create a lot of DOM nodes.
+- Best suited to short headings, labels, and other text to be animated. Long text can create a lot of DOM nodes.
 - `split()` and a mounted `updateOptions()` rebuild the generated content.
-- Construct the instance after its element exists. In SSR frameworks, initialize it after mount in the browser.
+- Create the instance after its element is in the DOM. In SSR frameworks, initialize it after mount in the browser.
 
-`Intl.Segmenter` is required for correct word and grapheme splitting. Without it, TextSlicer uses a simplified fallback; emoji and complex grapheme clusters may be incorrect.
+`Intl.Segmenter` is required for correct word and grapheme splitting. Without it, TextSlicer splits words at whitespace, leaving punctuation attached to tokens, and splits characters into Unicode code points. This can produce incorrect word boundaries and split emoji sequences or other multi-code-point grapheme clusters.
 
 `containerHeightVar` is a no-op when `ResizeObserver` is unavailable.
 
 ## License
 
-MIT
+[MIT](./LICENSE)
